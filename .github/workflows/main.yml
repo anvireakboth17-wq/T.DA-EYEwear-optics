@@ -21,10 +21,15 @@ jobs:
           { yes || true; } | sdkmanager --licenses > /dev/null
           sdkmanager "platform-tools" "platforms;android-36.1" "build-tools;36.0.0"
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
       - name: Ensure debug keystore exists
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
+          if [ ! -s debug.keystore ]; then
+            if [ -s debug.keystore.base64 ]; then
               tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
             else
               keytool -genkeypair -v \
@@ -38,12 +43,25 @@ jobs:
                 -dname "CN=Android Debug,O=Android,C=US"
             fi
           fi
+          if ! keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey > /dev/null 2>&1; then
+            rm -f debug.keystore
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
 
       - name: Build Debug APK
         run: |
-          sed -i 's/\r$//' ./gradlew
-          chmod +x ./gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          gradle assembleDebug --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
+          ls -la app/build/outputs/apk/debug/
 
       - uses: actions/upload-artifact@v4
         with:
